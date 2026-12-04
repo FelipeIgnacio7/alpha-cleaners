@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Droplets, Lock, Plus, Search, X, CheckCircle2, AlertTriangle, ClipboardCheck, ArrowUpDown, Crown,
   RefreshCw, Car, Eye, CalendarDays, LogIn, ConciergeBell, DollarSign, Flag, CarFront, Trash2, Contact2 as IdCard,
-  CreditCard, Banknote, Landmark, ChevronLeft, MapPin, Calculator, ArrowDownLeft, ArrowUpRight, Pencil, Gift, MessageCircle, TrendingUp, ChevronDown, ChevronUp,
+  CreditCard, Banknote, Landmark, Package, ChevronLeft, MapPin, Calculator, ArrowDownLeft, ArrowUpRight, Pencil, Gift, MessageCircle, TrendingUp, ChevronDown, ChevronUp,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { nombreParaSaludo } from '../lib/reactivacion'
@@ -12,6 +12,7 @@ import {
   precioServicio, patronPatente, descuentoVigente, calcularTrabajo, cobradoDe, resumenDia, buscarPatente, tipoUsoMembresia,
   RECARGO_CREDITO, esLavado, agregarItem,
 } from '../lib/caja'
+import VistaInventario from './Inventario'
 
 // Caja del local (reemplazo de Aquapp en Fontova). Se entra con /local/<CAJA_TOKEN> y el PIN del local.
 // Imita la estructura de Aquapp (Trabajos / Caja, "Nuevo trabajo", "Registrar cobro", Finalizar, Entregar
@@ -1453,6 +1454,7 @@ const NAV = [
   { key: 'trabajos', label: 'Trabajos', icon: ClipboardCheck },
   { key: 'caja', label: 'Caja', icon: ArrowUpDown },
   { key: 'ventas', label: 'Ventas', icon: TrendingUp },
+  { key: 'inventario', label: 'Inventario', icon: Package },
 ]
 
 function Caja() {
@@ -1568,7 +1570,7 @@ function Caja() {
             <div className="md:hidden w-10 h-10 rounded-xl bg-gradient-to-b from-[#3d9bff] to-[#0a6cff] flex items-center justify-center shadow-md shadow-blue-500/30 shrink-0"><Droplets size={20} className="text-white" /></div>
             <div className={`${glass} rounded-2xl flex-1 flex items-center gap-2 px-3`}>
               <Search size={18} className="text-slate-400" />
-              <input value={busqueda} onChange={e => { setBusqueda(e.target.value); if (vista !== 'ventas') setVista('trabajos') }} placeholder="Buscar cliente, patente, vehículo..."
+              <input value={busqueda} onChange={e => { setBusqueda(e.target.value); if (vista !== 'ventas' && vista !== 'inventario') setVista('trabajos') }} placeholder="Buscar cliente, patente, vehículo..."
                 className="flex-1 min-w-0 bg-transparent py-3 text-[15px] placeholder:text-slate-400 focus:outline-none" />
               {busqueda && <button onClick={() => setBusqueda('')} className="text-slate-400"><X size={16} /></button>}
             </div>
@@ -1578,6 +1580,7 @@ function Caja() {
           <Aviso msg={msg} />
           {loading ? <div className={`${glass} rounded-3xl p-10 text-center text-slate-500`}>Cargando...</div> : (
             vista === 'ventas' ? <VistaVentas busqueda={busqueda} />
+            : vista === 'inventario' ? <VistaInventario servicios={servicios} busqueda={busqueda} />
             : vista === 'trabajos'
               ? <VistaTrabajos trabajos={trabajos} pagos={pagosTrabajosHoy} anteriores={pendientesAnteriores} pagosAnteriores={todosPagos} busqueda={busqueda} onNuevo={() => setModal({ tipo: 'nuevo' })} onAbrir={(t) => setModal({ tipo: 'acciones', trabajo: t })} onHistorial={() => setVista('ventas')} />
               : <VistaCaja trabajos={trabajos} anteriores={anteriores} pagos={pagos} gastos={gastos} propinas={propinas} onNuevoMovimiento={() => setModal({ tipo: 'movimiento' })} />
@@ -1594,7 +1597,7 @@ function Caja() {
               <Icon size={20} /> {label}
             </button>
           ))}
-          <button onClick={() => vista === 'caja' ? setModal({ tipo: 'movimiento' }) : setModal({ tipo: 'nuevo' })} className={`${btnPrimario} px-4 py-3 text-sm ${vista === 'ventas' ? 'hidden' : ''}`}>
+          <button onClick={() => vista === 'caja' ? setModal({ tipo: 'movimiento' }) : setModal({ tipo: 'nuevo' })} className={`${btnPrimario} px-4 py-3 text-sm ${vista === 'ventas' || vista === 'inventario' ? 'hidden' : ''}`}>
             <Plus size={18} /> {vista === 'caja' ? 'Movimiento' : 'Nuevo trabajo'}
           </button>
         </div>
