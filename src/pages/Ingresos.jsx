@@ -579,6 +579,7 @@ function ResumenMembresias() {
   const pagadas = filas.filter(f => f.estado === 'Pagado' && f.fecha_pago)
   const delMes = pagadas.filter(f => f.fecha_pago.startsWith(mes))
   const total = delMes.reduce((a, f) => a + Number(f.valor), 0)
+  const aMano = filas.filter(f => f.estado === 'Pagado a mano' && f.fecha_pago?.startsWith(mes))
   const porPlan = Object.entries(delMes.reduce((acc, f) => {
     acc[f.plan] = acc[f.plan] || { n: 0, total: 0 }
     acc[f.plan].n++; acc[f.plan].total += Number(f.valor)
@@ -615,6 +616,11 @@ function ResumenMembresias() {
         <div className="bg-gray-800/60 rounded-lg p-3"><p className="text-xs text-gray-400">Vencen y no pagan</p><p className="text-lg font-bold text-amber-400">{fmt(pendientes.reduce((a, f) => a + Number(f.valor), 0))}</p><p className="text-xs text-gray-500">{pendientes.length} cuotas pendientes del mes</p></div>
         <div className="bg-gray-800/60 rounded-lg p-3"><p className="text-xs text-gray-400">En deuda (total)</p><p className="text-lg font-bold text-red-400">{fmt(enDeuda.reduce((a, f) => a + Number(f.valor), 0))}</p><p className="text-xs text-gray-500">{enDeuda.length} cuotas</p></div>
       </div>
+      {aMano.length > 0 && (
+        <p className="text-xs text-amber-300/90 bg-amber-500/10 border border-amber-500/20 rounded-lg px-3 py-2">
+          Además hay {aMano.length} cuotas por {fmt(aMano.reduce((a, f) => a + Number(f.valor), 0))} marcadas como pagadas a mano en Zafepay (el dinero no pasó por Zafepay). No se suman aquí ni en el Dashboard; si se pagaron por transferencia o en efectivo, deben estar en esos registros.
+        </p>
+      )}
       <div className="grid lg:grid-cols-2 gap-4">
         <div>
           <p className="text-xs text-gray-400 mb-2">Por plan</p>

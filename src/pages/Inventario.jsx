@@ -102,14 +102,62 @@ function Formulario({ tipo, inicial, productos, recalcular, onCerrar, onGuardado
   )
 }
 
-export default function VistaInventario({ servicios, busqueda }) {
+const CATEGORIAS = ['Bebidas', 'Snacks', 'Accesorios', 'Otros']
+
+function NuevoProducto({ onCerrar, onGuardado }) {
+  const [f, setF] = useState({ nombre: '', categoria: 'Bebidas', precio: '' })
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState(null)
+  async function guardar() {
+    const nombre = f.nombre.trim()
+    const precio = Number(f.precio)
+    if (!nombre) return setError('Escribe el nombre del producto (ej: Agua con gas 500 cc).')
+    if (!precio || precio < 0) return setError('Escribe el precio de venta.')
+    setSaving(true)
+    const { error: e } = await supabase.from('caja_servicios').insert({
+      nombre, categoria: f.categoria, en_inventario: true, activo: true, es_membresia: false, orden: 85,
+      precio_moto: precio, precio_pequeno: precio, precio_mediano: precio, precio_grande: precio, precio_xl: precio,
+    })
+    setSaving(false)
+    if (e) return setError('No se pudo guardar. Revisa la conexión.')
+    onGuardado(`Producto "${nombre}" creado. Ya se puede vender en la caja; ahora cuenta cuántos hay.`)
+  }
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/25 backdrop-blur-sm sm:p-4" onClick={onCerrar}>
+      <div className="bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl max-h-[92vh] overflow-y-auto p-5 space-y-4 text-slate-900" onClick={e => e.stopPropagation()}>
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-bold">Nuevo producto</h2>
+          <button onClick={onCerrar} className="p-1.5 rounded-full text-slate-500 hover:bg-slate-100" aria-label="Cerrar"><X size={18} /></button>
+        </div>
+        <div><label className={labelCls}>Nombre *</label><input value={f.nombre} onChange={e => setF(x => ({ ...x, nombre: e.target.value }))} placeholder="ej: Agua con gas, Papas fritas, Maní" className={inputCls} /></div>
+        <div>
+          <label className={labelCls}>Categoría</label>
+          <div className="grid grid-cols-4 gap-2">
+            {CATEGORIAS.map(c => <button key={c} type="button" onClick={() => setF(x => ({ ...x, categoria: c }))}
+              className={`px-2 py-2 rounded-xl text-sm border ${f.categoria === c ? 'bg-sky-600 border-sky-600 text-white font-semibold' : 'bg-white border-slate-200 text-slate-700'}`}>{c}</button>)}
+          </div>
+        </div>
+        <div><label className={labelCls}>Precio de venta *</label><input type="number" inputMode="numeric" value={f.precio} onChange={e => setF(x => ({ ...x, precio: e.target.value }))} className={inputCls} /></div>
+        {error && <p className="text-sm text-rose-600">{error}</p>}
+        <div className="flex justify-end gap-2">
+          <button onClick={onCerrar} className={`${btnSecundario} px-5 py-2.5`}>Cerrar</button>
+          <button onClick={guardar} disabled={saving} className={`${btnPrimario} px-5 py-2.5`}>{saving ? 'Guardando...' : 'Crear producto'}</button>
+        </div>
+      </div>
+    </div>,
+    document.body
+  )
+}
+
+export default function VistaInventario({ servicios, busqueda, onProductosCambiados }) {
   const [movs, setMovs] = useState(null)
   const [trabajos, setTrabajos] = useState([])
   const [form, setForm] = useState(null)   // { tipo, id }
+  const [nuevo, setNuevo] = useState(false)
   const [msg, setMsg] = useState(null)
   const [error, setError] = useState(null)
   const mes = hoyLocal().slice(0, 7)
-  const productos = useMemo(() => servicios.filter(s => !s.es_membresia), [servicios])
+  const productos = useMemo(() => servicios.filter(s => s.en_inventario), [servicios])
   const nombre = (id) => { const s = servicios.find(x => String(x.id) === String(id)); return s ? nombreServicio(s) : `Producto ${id}` }
 
   const cargar = useCallback(async () => {
@@ -129,8 +177,14 @@ export default function VistaInventario({ servicios, busqueda }) {
 
   const inventario = useMemo(() => calcularInventario(movs ?? [], trabajos, mes), [movs, trabajos, mes])
   const filtro = busqueda.trim().toLowerCase()
-  const filas = inventario.filter(p => !filtro || nombre(p.id).toLowerCase().includes(filtro))
+  // Todos los productos del inventario, aunque todavía no tengan movimientos
+  const vacio = (id) => ({ id: String(id), stock: 0, contado: false, compradas: 0, salidas: 0, vendidas: 0, ventas: 0, ultimoConteo: null })
+  const filas = productos.map(s => inventario.find(p => p.id === String(s.id)) || vacio(s.id))
+    .filter(p => !filtro || nombre(p.id).toLowerCase().includes(filtro))
     .sort((a, b) => nombre(a.id).localeCompare(nombre(b.id)))
+  const categoriaDe = (id) => servicios.find(x => String(x.id) === String(id))?.categoria || 'Otros'
+  const grupos = [...CATEGORIAS, ...new Set(filas.map(p => categoriaDe(p.id)).filter(c => !CATEGORIAS.includes(c)))]
+    .map(c => [c, filas.filter(p => categoriaDe(p.id) === c)]).filter(([, ps]) => ps.length)
 
   async function anular(m) {
     if (!window.confirm(`¿Borrar este registro de ${nombre(m.servicio_id)}?`)) return
@@ -151,17 +205,21 @@ export default function VistaInventario({ servicios, busqueda }) {
             <info.icono size={16} /> {info.titulo}
           </button>
         ))}
+        <button onClick={() => { setMsg(null); setNuevo(true) }} className={`${btnSecundario} px-4 py-2.5 text-sm`}><Plus size={16} /> Nuevo producto</button>
       </div>
       {msg && <div className="rounded-xl px-3 py-2.5 text-sm bg-emerald-50 text-emerald-700 border border-emerald-200">{msg}</div>}
       {error && <div className="rounded-xl px-3 py-2.5 text-sm bg-rose-50 text-rose-700 border border-rose-200">{error}</div>}
 
       {filas.length === 0 ? (
         <div className={`${glass} rounded-3xl p-8 text-center text-slate-500 text-sm`}>
-          {filtro ? 'Ningún producto con ese nombre.' : 'Todavía no hay productos. Parte contando lo que hay de cada uno con "Contar lo que hay".'}
+          {filtro ? 'Ningún producto con ese nombre.' : 'Todavía no hay productos. Crea cada uno con "Nuevo producto" y después cuenta cuántos hay.'}
         </div>
       ) : (
+        grupos.map(([cat, ps]) => (
+        <div key={cat} className="space-y-2">
+        <p className="text-xs font-semibold text-slate-500 uppercase tracking-wide px-1">{cat}</p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {filas.map(p => (
+          {ps.map(p => (
             <div key={p.id} className={`${glass} rounded-2xl p-4`}>
               <div className="flex items-start justify-between gap-3">
                 <p className="font-semibold text-sm">{nombre(p.id)}</p>
@@ -185,6 +243,8 @@ export default function VistaInventario({ servicios, busqueda }) {
             </div>
           ))}
         </div>
+        </div>
+        ))
       )}
 
       {historial.length > 0 && (
@@ -206,6 +266,7 @@ export default function VistaInventario({ servicios, busqueda }) {
         <Formulario tipo={form.tipo} inicial={form.id} productos={productos} recalcular={cargar}
           onCerrar={() => setForm(null)} onGuardado={(t) => { setForm(null); setMsg(t); cargar() }} />
       )}
+      {nuevo && <NuevoProducto onCerrar={() => setNuevo(false)} onGuardado={(t) => { setNuevo(false); setMsg(t); onProductosCambiados?.() }} />}
     </div>
   )
 }

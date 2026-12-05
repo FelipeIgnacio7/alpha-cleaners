@@ -967,6 +967,10 @@ function ModalNuevoTrabajo({ servicios, descuentos, onGuardado, onCerrar }) {
     const p = precioServicio(s, form.tamano)
     return p === null ? 'precio a ingresar' : fmt(p)
   }
+  // Datos del cliente que faltan (se avisa apenas se buscó la patente)
+  const NOMBRES_CAMPO = { cliente: 'nombre', telefono: 'teléfono', marca: 'marca', modelo: 'modelo' }
+  const faltan = info && !buscando ? Object.keys(NOMBRES_CAMPO).filter(k => !String(form[k] || '').trim()).map(k => NOMBRES_CAMPO[k]) : []
+  const marcar = (k) => (info && !buscando && !String(form[k] || '').trim() ? 'border-amber-400 bg-amber-50/70' : '')
   const tamanoSugerido = info?.tamanoFuente && form.tamano && autollenado.current.tamano === form.tamano
     ? { caja: 'el registrado la última vez', historial: 'según lo que pagó antes', modelo: 'según su modelo' }[info.tamanoFuente]
     : null
@@ -1129,11 +1133,17 @@ function ModalNuevoTrabajo({ servicios, descuentos, onGuardado, onCerrar }) {
       {info?.membresia && <PanelMembresia membresia={info.membresia} servicios={servicios} items={items} onAgregar={agregar} onQuitar={quitar} />}
 
       {/* Cliente */}
+      {faltan.length > 0 && (
+        <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2">
+          <AlertTriangle size={13} className="inline -mt-0.5 mr-1" />
+          {info?.encontrado ? 'A este cliente le faltan datos' : 'Cliente nuevo: completa sus datos'}: <b>{faltan.join(', ')}</b>. Pídeselos y anótalos.
+        </p>
+      )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div><label className={labelCls}>Cliente</label><input value={form.cliente} onChange={e => set('cliente', e.target.value)} className={inputCls} /></div>
-        <div><label className={labelCls}>Teléfono</label><input value={form.telefono} onChange={e => set('telefono', e.target.value)} inputMode="tel" placeholder="+569..." className={inputCls} /></div>
-        <div><label className={labelCls}>Marca</label><input value={form.marca} onChange={e => set('marca', e.target.value)} className={inputCls} /></div>
-        <div><label className={labelCls}>Modelo</label><input value={form.modelo} onChange={e => set('modelo', e.target.value)} className={inputCls} /></div>
+        <div><label className={labelCls}>Cliente</label><input value={form.cliente} onChange={e => set('cliente', e.target.value)} className={`${inputCls} ${marcar('cliente')}`} /></div>
+        <div><label className={labelCls}>Teléfono</label><input value={form.telefono} onChange={e => set('telefono', e.target.value)} inputMode="tel" placeholder="+569..." className={`${inputCls} ${marcar('telefono')}`} /></div>
+        <div><label className={labelCls}>Marca</label><input value={form.marca} onChange={e => set('marca', e.target.value)} className={`${inputCls} ${marcar('marca')}`} /></div>
+        <div><label className={labelCls}>Modelo</label><input value={form.modelo} onChange={e => set('modelo', e.target.value)} className={`${inputCls} ${marcar('modelo')}`} /></div>
       </div>
       <div>
         <label className={labelCls}>Tamaño *{tamanoSugerido && <span className="text-sky-600"> · sugerido {tamanoSugerido} (puedes cambiarlo)</span>}</label>
@@ -1508,6 +1518,11 @@ function Caja() {
     setPropinas(pr.data ?? [])   // si la tabla aún no existe, simplemente no hay propinas
   }, [])
 
+  const recargarServicios = useCallback(async () => {
+    const { data } = await supabase.from('caja_servicios').select('*').eq('activo', true).order('orden').order('nombre')
+    if (data) setServicios(data)
+  }, [])
+
   useEffect(() => {
     (async () => {
       const [s, d] = await Promise.all([
@@ -1580,7 +1595,7 @@ function Caja() {
           <Aviso msg={msg} />
           {loading ? <div className={`${glass} rounded-3xl p-10 text-center text-slate-500`}>Cargando...</div> : (
             vista === 'ventas' ? <VistaVentas busqueda={busqueda} />
-            : vista === 'inventario' ? <VistaInventario servicios={servicios} busqueda={busqueda} />
+            : vista === 'inventario' ? <VistaInventario servicios={servicios} busqueda={busqueda} onProductosCambiados={recargarServicios} />
             : vista === 'trabajos'
               ? <VistaTrabajos trabajos={trabajos} pagos={pagosTrabajosHoy} anteriores={pendientesAnteriores} pagosAnteriores={todosPagos} busqueda={busqueda} onNuevo={() => setModal({ tipo: 'nuevo' })} onAbrir={(t) => setModal({ tipo: 'acciones', trabajo: t })} onHistorial={() => setVista('ventas')} />
               : <VistaCaja trabajos={trabajos} anteriores={anteriores} pagos={pagos} gastos={gastos} propinas={propinas} onNuevoMovimiento={() => setModal({ tipo: 'movimiento' })} />
