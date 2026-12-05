@@ -104,18 +104,21 @@ function Formulario({ tipo, inicial, productos, recalcular, onCerrar, onGuardado
 
 const CATEGORIAS = ['Bebidas', 'Snacks', 'Accesorios', 'Otros']
 
-function NuevoProducto({ onCerrar, onGuardado }) {
+function NuevoProducto({ categorias, onCerrar, onGuardado }) {
   const [f, setF] = useState({ nombre: '', categoria: 'Bebidas', precio: '' })
+  const [otra, setOtra] = useState(false)   // escribiendo una categoría nueva
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState(null)
   async function guardar() {
     const nombre = f.nombre.trim()
     const precio = Number(f.precio)
+    const categoria = f.categoria.trim()
+    if (!categoria) return setError('Escribe el nombre de la categoría nueva.')
     if (!nombre) return setError('Escribe el nombre del producto (ej: Agua con gas 500 cc).')
     if (!precio || precio < 0) return setError('Escribe el precio de venta.')
     setSaving(true)
     const { error: e } = await supabase.from('caja_servicios').insert({
-      nombre, categoria: f.categoria, en_inventario: true, activo: true, es_membresia: false, orden: 85,
+      nombre, categoria, en_inventario: true, activo: true, es_membresia: false, orden: 85,
       precio_moto: precio, precio_pequeno: precio, precio_mediano: precio, precio_grande: precio, precio_xl: precio,
     })
     setSaving(false)
@@ -132,10 +135,13 @@ function NuevoProducto({ onCerrar, onGuardado }) {
         <div><label className={labelCls}>Nombre *</label><input value={f.nombre} onChange={e => setF(x => ({ ...x, nombre: e.target.value }))} placeholder="ej: Agua con gas, Papas fritas, Maní" className={inputCls} /></div>
         <div>
           <label className={labelCls}>Categoría</label>
-          <div className="grid grid-cols-4 gap-2">
-            {CATEGORIAS.map(c => <button key={c} type="button" onClick={() => setF(x => ({ ...x, categoria: c }))}
-              className={`px-2 py-2 rounded-xl text-sm border ${f.categoria === c ? 'bg-sky-600 border-sky-600 text-white font-semibold' : 'bg-white border-slate-200 text-slate-700'}`}>{c}</button>)}
+          <div className="flex flex-wrap gap-2">
+            {categorias.map(c => <button key={c} type="button" onClick={() => { setOtra(false); setF(x => ({ ...x, categoria: c })) }}
+              className={`px-3 py-2 rounded-xl text-sm border ${!otra && f.categoria === c ? 'bg-sky-600 border-sky-600 text-white font-semibold' : 'bg-white border-slate-200 text-slate-700'}`}>{c}</button>)}
+            <button type="button" onClick={() => { setOtra(true); setF(x => ({ ...x, categoria: '' })) }}
+              className={`px-3 py-2 rounded-xl text-sm border ${otra ? 'bg-sky-600 border-sky-600 text-white font-semibold' : 'bg-white border-dashed border-slate-300 text-slate-600'}`}>+ Otra categoría</button>
           </div>
+          {otra && <input value={f.categoria} onChange={e => setF(x => ({ ...x, categoria: e.target.value }))} placeholder="ej: Limpieza, Repuestos, Cafetería" className={`${inputCls} mt-2`} autoFocus />}
         </div>
         <div><label className={labelCls}>Precio de venta *</label><input type="number" inputMode="numeric" value={f.precio} onChange={e => setF(x => ({ ...x, precio: e.target.value }))} className={inputCls} /></div>
         {error && <p className="text-sm text-rose-600">{error}</p>}
@@ -266,7 +272,7 @@ export default function VistaInventario({ servicios, busqueda, onProductosCambia
         <Formulario tipo={form.tipo} inicial={form.id} productos={productos} recalcular={cargar}
           onCerrar={() => setForm(null)} onGuardado={(t) => { setForm(null); setMsg(t); cargar() }} />
       )}
-      {nuevo && <NuevoProducto onCerrar={() => setNuevo(false)} onGuardado={(t) => { setNuevo(false); setMsg(t); onProductosCambiados?.() }} />}
+      {nuevo && <NuevoProducto categorias={[...new Set([...CATEGORIAS, ...productos.map(s => s.categoria).filter(Boolean)])]} onCerrar={() => setNuevo(false)} onGuardado={(t) => { setNuevo(false); setMsg(t); onProductosCambiados?.() }} />}
     </div>
   )
 }
