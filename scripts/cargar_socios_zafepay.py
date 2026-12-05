@@ -80,6 +80,15 @@ def fecha(s):
 ESTADO_CUOTA = {'paid': 'Pagado', 'pending': 'Pendiente', 'expired': 'En deuda', 'refunded': 'Reembolsado'}
 
 
+def estado_cuota(c):
+    # Las cuotas marcadas como pagadas a mano en el panel quedan con hora 20:59:59 y Zafepay no las cuenta
+    # en "Total recaudado" (el dinero no pasó por Zafepay). Se guardan aparte para no sumarlas como ingreso
+    # de Zafepay: así noviembre-2026 cuadra con el panel (52 cuotas, $2.744.690).
+    if c['status'] == 'paid' and (c.get('payment_date') or '')[11:19] == '20:59:59':
+        return 'Pagado a mano'
+    return ESTADO_CUOTA.get(c['status'], 'Pendiente')
+
+
 def armar_cuotas(inscritos, planes):
     cuotas = []
     for s in inscritos:
@@ -87,7 +96,7 @@ def armar_cuotas(inscritos, planes):
             cuotas.append(dict(
                 plan=planes.get(s['subscription_id']) or 'Sin plan', tipo='Suscripción', valor=float(c['amount']),
                 fecha_vencimiento=fecha(c.get('due_date')), fecha_pago=fecha(c.get('payment_date')),
-                referencia=c.get('external_id'), estado=ESTADO_CUOTA.get(c['status'], 'Pendiente')))
+                referencia=c.get('external_id'), estado=estado_cuota(c)))
     return cuotas
 
 
