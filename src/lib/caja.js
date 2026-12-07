@@ -216,9 +216,9 @@ export async function buscarPatente(patente, servicios = []) {
   const encontrado = Boolean(p || v.length || t.length || tel || zp)
   if (!encontrado) return { encontrado: false }
 
-  const marca = p?.marca || primero(v, 'marca') || primero(t, 'marca') || ''
-  const modelo = p?.modelo || primero(v, 'modelo') || primero(t, 'modelo') || ''
-  let tamano = p?.tamano || ''
+  const marca = primero(prop, 'marca') || primero(v, 'marca') || primero(t, 'marca') || ''
+  const modelo = primero(prop, 'modelo') || primero(v, 'modelo') || primero(t, 'modelo') || ''
+  let tamano = primero(prop, 'tamano') || ''
   let tamanoFuente = tamano ? 'caja' : null
   if (!tamano && servicios.length) {
     tamano = tamanoDeHistorial(servicios, v, t) || ''
@@ -231,8 +231,8 @@ export async function buscarPatente(patente, servicios = []) {
 
   return {
     encontrado: true,
-    cliente: p?.cliente || tel?.nombre_contacto || primero(v, 'cliente') || primero(t, 'cliente') || tel?.nombre_venta || zp?.nombre || '',
-    telefono: p?.telefono || tel?.telefono || '',
+    cliente: primero(prop, 'cliente') || tel?.nombre_contacto || primero(v, 'cliente') || primero(t, 'cliente') || tel?.nombre_venta || zp?.nombre || '',
+    telefono: primero(prop, 'telefono') || tel?.telefono || '',
     marca,
     modelo,
     tamano,
