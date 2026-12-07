@@ -13,6 +13,7 @@ import {
   RECARGO_CREDITO, esLavado, agregarItem,
 } from '../lib/caja'
 import VistaInventario from './Inventario'
+import { buscarClientes } from '../lib/clientes'
 
 // Caja del local (reemplazo de Aquapp en Fontova). Se entra con /local/<CAJA_TOKEN> y el PIN del local.
 // Imita la estructura de Aquapp (Trabajos / Caja, "Nuevo trabajo", "Registrar cobro", Finalizar, Entregar
@@ -926,6 +927,44 @@ function PanelMembresia({ membresia, servicios, items, onAgregar, onQuitar }) {
 // ---------- Creando trabajo (modal, como Aquapp) ----------
 const formVacio = () => ({ patente: '', cliente: '', telefono: '', marca: '', modelo: '', tamano: '', notas: '' })
 
+// Sugerencias de clientes ya conocidos mientras se escribe el nombre o el teléfono (no volver a anotarlos
+// cuando llegan con otro vehículo)
+function SugerenciasCliente({ texto, onElegir }) {
+  const [lista, setLista] = useState(null)
+  useEffect(() => {
+    if (!texto || texto.trim().length < 3) { setLista(null); return }
+    let vivo = true
+    const id = setTimeout(() => {
+      buscarClientes(texto).then(l => vivo && setLista(l)).catch(() => vivo && setLista(null))
+    }, 350)
+    return () => { vivo = false; clearTimeout(id) }
+  }, [texto])
+  if (!lista?.length) return null
+  return (
+    <div className="rounded-2xl border border-sky-200 bg-sky-50/80 p-2 space-y-1.5">
+      <p className="text-xs font-medium text-sky-800 px-1">¿Es un cliente que ya vino? Tócalo para no anotarlo de nuevo.</p>
+      {lista.map((c, i) => (
+        <div key={i} className="rounded-xl bg-white border border-slate-200/80 px-3 py-2">
+          <button type="button" onClick={() => onElegir(c)} className="w-full text-left">
+            <span className="block text-sm font-semibold text-slate-800">{c.nombre || 'Sin nombre'}</span>
+            <span className="block text-xs text-slate-500">{c.telefono || 'sin teléfono'} · usar sus datos</span>
+          </button>
+          {c.vehiculos.length > 0 && (
+            <div className="flex flex-wrap gap-1.5 mt-1.5">
+              {c.vehiculos.map(v => (
+                <button key={v.patente} type="button" onClick={() => onElegir(c, v)}
+                  className="text-[11px] px-2 py-1 rounded-lg bg-slate-100 text-slate-700 hover:bg-sky-100">
+                  {v.patente}{v.modelo || v.marca ? ` · ${v.modelo || v.marca}` : ''}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  )
+}
+
 function ModalNuevoTrabajo({ servicios, descuentos, onGuardado, onCerrar }) {
   const [form, setForm] = useState(formVacio)
   const [items, setItems] = useState([])
@@ -933,6 +972,7 @@ function ModalNuevoTrabajo({ servicios, descuentos, onGuardado, onCerrar }) {
   const [filtro, setFiltro] = useState('')
   const [info, setInfo] = useState(null)
   const [buscando, setBuscando] = useState(false)
+  const [consulta, setConsulta] = useState('')   // lo que se está escribiendo en nombre o teléfono
   const [saving, setSaving] = useState(false)
   const [msg, setMsg] = useState(null)
   const ahora = useRef(new Date()).current
@@ -955,6 +995,14 @@ function ModalNuevoTrabajo({ servicios, descuentos, onGuardado, onCerrar }) {
   serviciosRef.current = servicios
 
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
+  // Escribir nombre o teléfono muestra los clientes conocidos que coinciden
+  const escribirCliente = (k, v) => { set(k, v); setConsulta(v) }
+  function elegirCliente(c, vehiculo) {
+    setConsulta('')
+    delete autollenado.current.cliente
+    delete autollenado.current.telefono
+    setForm(f => ({ ...f, cliente: c.nombre || f.cliente, telefono: c.telefono || f.telefono, ...(vehiculo ? { patente: vehiculo.patente } : {}) }))
+  }
   const vigentes = descuentos.filter(d => descuentoVigente(d, fechaTrabajo))
   const descuento = vigentes.find(d => String(d.id) === String(descuentoId)) || null
   const calc = calcularTrabajo(items, descuento)
@@ -1119,7 +1167,7 @@ function ModalNuevoTrabajo({ servicios, descuentos, onGuardado, onCerrar }) {
           <div className="mt-1.5 flex items-center gap-2 flex-wrap text-xs">
             {info.encontrado
               ? <span className="text-emerald-600 font-medium">Cliente conocido{info.ultimaVisita ? ` · última visita ${info.ultimaVisita.split('-').reverse().join('-')}` : ''}</span>
-              : <span className="text-slate-500">Patente nueva</span>}
+              : <span className="text-slate-500">Patente nueva. Si el cliente ya ha venido con otro auto, escribe su nombre o teléfono y elígelo.</span>}
             {info.socio && <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 font-medium"><Crown size={11} /> Socio con membresía{info.zafepay?.plan ? ` · ${info.zafepay.plan}` : ''}{info.zafepay?.estado === 'indebt' ? ' · con pago pendiente' : ''}</span>}
           </div>
         )}
@@ -1140,8 +1188,9 @@ function ModalNuevoTrabajo({ servicios, descuentos, onGuardado, onCerrar }) {
         </p>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div><label className={labelCls}>Cliente</label><input value={form.cliente} onChange={e => set('cliente', e.target.value)} className={`${inputCls} ${marcar('cliente')}`} /></div>
-        <div><label className={labelCls}>Teléfono</label><input value={form.telefono} onChange={e => set('telefono', e.target.value)} inputMode="tel" placeholder="+569..." className={`${inputCls} ${marcar('telefono')}`} /></div>
+        <div><label className={labelCls}>Cliente</label><input value={form.cliente} onChange={e => escribirCliente('cliente', e.target.value)} placeholder="Nombre y apellido" autoComplete="off" className={`${inputCls} ${marcar('cliente')}`} /></div>
+        <div><label className={labelCls}>Teléfono</label><input value={form.telefono} onChange={e => escribirCliente('telefono', e.target.value)} inputMode="tel" placeholder="+569..." autoComplete="off" className={`${inputCls} ${marcar('telefono')}`} /></div>
+        {consulta && <div className="sm:col-span-2"><SugerenciasCliente texto={consulta} onElegir={elegirCliente} /></div>}
         <div><label className={labelCls}>Marca</label><input value={form.marca} onChange={e => set('marca', e.target.value)} className={`${inputCls} ${marcar('marca')}`} /></div>
         <div><label className={labelCls}>Modelo</label><input value={form.modelo} onChange={e => set('modelo', e.target.value)} className={`${inputCls} ${marcar('modelo')}`} /></div>
       </div>
