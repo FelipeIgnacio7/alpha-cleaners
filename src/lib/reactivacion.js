@@ -246,7 +246,7 @@ export function applyPersistedState(segments, sentRecords = [], savedTemplates =
 // Plantilla default por segmento. Es solo un punto de partida — se edita en la UI.
 const DIRECCION = 'Av. Pedro Fontova 7420, Huechuraba'
 
-const BENEFICIOS_GOLD = '✅ Lavados exteriores ilimitados\n✅ 2 limpiezas interiores al mes\n✅ 10% de descuento en todos nuestros servicios\n✅ Café o agua en cada visita'
+const BENEFICIOS_GOLD = '✅ Lavados exteriores ilimitados\n✅ 2 limpiezas interiores al mes\n✅ 30% de descuento en todos nuestros servicios\n✅ Café o agua en cada visita'
 const PRECIO_GOLD = '💳 *$55.000 al mes* (autos) o *$65.000* (camionetas), válida de lunes a viernes.'
 const CIERRE_GOLD = 'Contrátala en alphacleaners.cl o escríbenos por aquí y te ayudamos.'
 

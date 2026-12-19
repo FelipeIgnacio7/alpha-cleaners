@@ -36,7 +36,7 @@ function findRainyStreaks(days) {
 //  - Servicios con reserva opcional: tapiz, pulido, detailing, sellado cerámico, motor con vapor, chasis.
 //  - Membresía Gold: $55.000/mes (autos) y $65.000/mes (camionetas), de lunes a viernes, se contrata en alphacleaners.cl (precios al 16-10-2026).
 //  - No hay descuentos de campaña creados en Aquapp: no se prometen. Si se decide hacer uno, crearlo primero ahí.
-const MEMBRESIA = '*Membresía Gold* 🏅\n✅ Lavados exteriores ilimitados\n✅ 2 limpiezas interiores al mes\n✅ 10% de descuento en todos nuestros servicios\n\n💳 $55.000 al mes (autos) o $65.000 (camionetas), válida de lunes a viernes.\nContrátala en alphacleaners.cl'
+const MEMBRESIA = '*Membresía Gold* 🏅\n✅ Lavados exteriores ilimitados\n✅ 2 limpiezas interiores al mes\n✅ 30% de descuento en todos nuestros servicios\n\n💳 $55.000 al mes (autos) o $65.000 (camionetas), válida de lunes a viernes.\nContrátala en alphacleaners.cl'
 const SIN_RESERVA = 'Atendemos por orden de llegada, sin reserva.'
 
 // Recomendaciones de negocio en base al pronóstico de una sucursal
