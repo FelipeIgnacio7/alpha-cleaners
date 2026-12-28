@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react'
 import { supabase } from '../lib/supabase'
-import { RefreshCw, Zap, Filter, Trash2, Upload, X, CheckCircle2, AlertTriangle } from 'lucide-react'
+import { RefreshCw, Filter, Trash2, Upload, X, CheckCircle2, AlertTriangle } from 'lucide-react'
 
 const fmt = (n) =>
   new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 }).format(n ?? 0)
 
-const TIPOS_SERVICIO = ['lavado_exterior', 'lavado_completo', 'lavado_premium', 'lavado_express']
-const LOCALES_PROPIOS = [1, 2]
 
 // Mapea el nombre de sucursal de Aquapp al local_id de la DB
 function matchLocalId(sucursal) {
@@ -731,7 +729,6 @@ export default function Ingresos() {
   const [rows, setRows] = useState([])
   const [locales, setLocales] = useState([])
   const [loading, setLoading] = useState(true)
-  const [simulating, setSimulating] = useState(false)
   const [filtroLocal, setFiltroLocal] = useState('')
   const [filtroMes, setFiltroMes] = useState('')
   const [filtroTipo, setFiltroTipo] = useState('')
@@ -759,26 +756,6 @@ export default function Ingresos() {
 
     setRows(combined)
     setLoading(false)
-  }
-
-  async function simularWebhook() {
-    setSimulating(true)
-    const localId = LOCALES_PROPIOS[Math.floor(Math.random() * LOCALES_PROPIOS.length)]
-    const tipo = TIPOS_SERVICIO[Math.floor(Math.random() * TIPOS_SERVICIO.length)]
-    const monto = Math.round((Math.random() * 15000 + 5000) / 1000) * 1000
-    const letras = 'ABCDEFGHJKLMNPRSTUVWXYZ'
-    const nums = () => Math.floor(Math.random() * 10)
-    const patente = `${letras[Math.floor(Math.random() * letras.length)]}${letras[Math.floor(Math.random() * letras.length)]}${letras[Math.floor(Math.random() * letras.length)]}-${nums()}${nums()}${nums()}${nums()}`
-    const now = new Date()
-
-    await supabase.from('transacciones_lavado').insert({
-      local_id: localId, monto, tipo_servicio: tipo, patente,
-      fecha: now.toISOString().split('T')[0],
-      hora: now.toTimeString().slice(0, 8),
-      webhook_raw: { simulado: true },
-    })
-    await load()
-    setSimulating(false)
   }
 
   async function eliminar(r) {
@@ -825,15 +802,6 @@ export default function Ingresos() {
             <Upload size={14} />
             Trabajos
           </button>
-          <button
-            onClick={simularWebhook}
-            disabled={simulating}
-            className="flex items-center gap-2 bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-400 text-sm font-medium px-3 py-2 rounded-lg transition-colors disabled:opacity-40"
-            title="Solo para pruebas — genera una transacción falsa"
-          >
-            <Zap size={14} />
-            {simulating ? 'Simulando...' : 'Simular'}
-          </button>
         </div>
       </div>
 
@@ -878,7 +846,7 @@ export default function Ingresos() {
             {loading ? (
               <tr><td colSpan={7} className="text-center text-gray-500 py-10">Cargando...</td></tr>
             ) : filtered.length === 0 ? (
-              <tr><td colSpan={7} className="text-center text-gray-500 py-10">Sin registros. Importa el CSV de Aquapp o usa Simular.</td></tr>
+              <tr><td colSpan={7} className="text-center text-gray-500 py-10">Sin registros. Importa el CSV de Aquapp.</td></tr>
             ) : filtered.map((r, i) => (
               <tr key={i} className="hover:bg-gray-800/50 transition-colors">
                 <td className="px-5 py-3 text-gray-300">{r._fecha}</td>
