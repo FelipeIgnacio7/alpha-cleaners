@@ -64,7 +64,10 @@ export function agregarItem(items, nuevo) {
 export function calcularTrabajo(items, descuento) {
   const subtotal = items.reduce((a, it) => a + (Number(it.precio) || 0), 0)
   let base = subtotal
-  if (descuento?.solo_servicio) {
+  if (descuento?.aplica) {
+    // Premios de fidelidad: el descuento va solo sobre el ítem que corresponde
+    base = items.filter(descuento.aplica).reduce((a, it) => a + (Number(it.precio) || 0), 0)
+  } else if (descuento?.solo_servicio) {
     const objetivo = descuento.solo_servicio.trim().toLowerCase()
     base = items.filter(it => (it.nombre_base || it.nombre || '').trim().toLowerCase() === objetivo)
       .reduce((a, it) => a + (Number(it.precio) || 0), 0)
