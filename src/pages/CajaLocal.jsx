@@ -14,6 +14,8 @@ import {
 } from '../lib/caja'
 import VistaInventario from './Inventario'
 import { buscarClientes } from '../lib/clientes'
+import { useFidelidad, PanelFidelidad, CampoReferido } from './Fidelidad'
+import { PREMIOS, SELLOS_META, premioPorNombre, celular as telefonoWhatsApp, sellosDe, guardarCumple, premiosAmigo } from '../lib/fidelidad'
 
 // Caja del local (reemplazo de Aquapp en Fontova). Se entra con /local/<CAJA_TOKEN> y el PIN del local.
 // Imita la estructura de Aquapp (Trabajos / Caja, "Nuevo trabajo", "Registrar cobro", Finalizar, Entregar
@@ -270,16 +272,12 @@ function ModalCobro({ trabajo, pendiente, fechaInicial, onListo, onCerrar }) {
 const KEY_AVISADOS = 'alpha:avisados'
 const leerAvisados = () => { try { return JSON.parse(localStorage.getItem(KEY_AVISADOS) || '[]') } catch { return [] } }
 
-// "+56 9 1234 5678", "912345678" o "12345678" -> "56912345678"; si no es un celular chileno válido -> null
-function telefonoWhatsApp(t) {
-  let d = (t || '').replace(/\D/g, '')
-  if (d.length === 8) d = '569' + d
-  else if (d.length === 9 && d.startsWith('9')) d = '56' + d
-  return /^569\d{8}$/.test(d) ? d : null
-}
+const textoSellos = (s) => !s ? ''
+  : s.gratis ? '\n\n🎁 Completaste tus sellos: tu próximo lavado exterior es gratis.'
+  : s.saldo ? `\n\n⭐ Llevas ${s.saldo} de ${SELLOS_META} sellos. Con ${SELLOS_META}, el siguiente lavado exterior es gratis.` : ''
 
-const mensajeListo = (trabajo) =>
-  `Hola ${nombreParaSaludo(trabajo.cliente) || ''}`.trim() + ' 👋\n\nTu auto ya está listo en Alpha Cleaners 🚗✨ Puedes pasar a retirarlo.\n\n📍 ' + LOCAL_DIRECCION + ', Huechuraba\n\n¡Gracias por preferirnos!'
+const mensajeListo = (trabajo, sellos) =>
+  `Hola ${nombreParaSaludo(trabajo.cliente) || ''}`.trim() + ' 👋\n\nTu auto ya está listo en Alpha Cleaners 🚗✨ Puedes pasar a retirarlo.' + textoSellos(sellos) + '\n\n📍 ' + LOCAL_DIRECCION + ', Huechuraba\n\n¡Gracias por preferirnos!'
 
 // ---------- Acciones de un trabajo (como el menú de Aquapp) ----------
 function ModalAcciones({ trabajo, pagos, propinas, servicios, descuentos, onCobrar, onCambio, onLocal, onCerrar }) {
@@ -291,8 +289,11 @@ function ModalAcciones({ trabajo, pagos, propinas, servicios, descuentos, onCobr
   const [filtro, setFiltro] = useState('')
   const [errorEd, setErrorEd] = useState(null)
   const [guardando, setGuardando] = useState(false)
-  const vigentes = descuentos.filter(d => descuentoVigente(d) || String(d.id) === String(trabajo.descuento_id))
-  const descuentoSel = vigentes.find(d => String(d.id) === String(descuentoId)) || null
+  const premioPrevio = premioPorNombre(trabajo.descuento_nombre)
+  const vigentes = [...descuentos.filter(d => descuentoVigente(d) || String(d.id) === String(trabajo.descuento_id)), ...(premioPrevio ? [premioPrevio] : [])]
+  const descuentoSel = vigentes.find(d => String(d.id ?? d.clave) === String(descuentoId)) || null
+  const [sellos, setSellos] = useState(null)
+  useEffect(() => { sellosDe(trabajo.patente).then(setSellos).catch(() => setSellos(null)) }, [trabajo.patente, trabajo.total, trabajo.descuento_nombre])
   const calcEd = calcularTrabajo(items, descuentoSel)
   const filtrados = filtro.trim()
     ? servicios.filter(sv => nombreServicio(sv).toLowerCase().includes(filtro.trim().toLowerCase())).slice(0, 8)
@@ -300,7 +301,7 @@ function ModalAcciones({ trabajo, pagos, propinas, servicios, descuentos, onCobr
 
   function empezarEdicion() {
     setItems((trabajo.items || []).map((i, k) => ({ ...i, key: `e${k}` })))
-    setDescuentoId(trabajo.descuento_id ? String(trabajo.descuento_id) : '')
+    setDescuentoId(trabajo.descuento_id ? String(trabajo.descuento_id) : premioPrevio?.clave ?? '')
     setFiltro(''); setErrorEd(null); setEditando(true)
   }
   function agregarServicio(sv) {
@@ -326,6 +327,10 @@ function ModalAcciones({ trabajo, pagos, propinas, servicios, descuentos, onCobr
     }).eq('id', trabajo.id)
     setGuardando(false)
     if (error) return setErrorEd('No se pudo guardar. Revisa la conexión.')
+    // Si se quitó el premio de "trae un amigo", queda disponible de nuevo
+    if (trabajo.descuento_nombre === PREMIOS.amigo.nombre && descuentoSel?.nombre !== PREMIOS.amigo.nombre) {
+      await supabase.from('caja_referidos').update({ canjeado_trabajo_id: null }).eq('canjeado_trabajo_id', trabajo.id)
+    }
     onCambio(); setEditando(false)
   }
   const pendiente = Math.max(0, Number(trabajo.total) - cobrado)
@@ -344,7 +349,7 @@ function ModalAcciones({ trabajo, pagos, propinas, servicios, descuentos, onCobr
     onCambio()
   }
   function avisarListo() {
-    window.open(`https://wa.me/${telWa}?text=${encodeURIComponent(mensajeListo(trabajo))}`, '_blank', 'noopener')
+    window.open(`https://wa.me/${telWa}?text=${encodeURIComponent(mensajeListo(trabajo, sellos))}`, '_blank', 'noopener')
     const nuevos = [...new Set([...avisados, trabajo.id])].slice(-300)
     setAvisados(nuevos)
     try { localStorage.setItem(KEY_AVISADOS, JSON.stringify(nuevos)) } catch { /* sin almacenamiento */ }
@@ -405,7 +410,7 @@ function ModalAcciones({ trabajo, pagos, propinas, servicios, descuentos, onCobr
             <label className={labelCls}>Descuento</label>
             <select value={descuentoId} onChange={e => setDescuentoId(e.target.value)} className={inputCls}>
               <option value="">Sin descuento</option>
-              {vigentes.map(d => <option key={d.id} value={d.id}>{d.nombre} ({Number(d.porcentaje)}%)</option>)}
+              {vigentes.map(d => <option key={d.id ?? d.clave} value={d.id ?? d.clave}>{d.nombre} ({Number(d.porcentaje)}%)</option>)}
             </select>
           </div>
           <div className="rounded-xl bg-white/70 border border-slate-200/70 px-3 py-2 text-sm">
@@ -424,6 +429,7 @@ function ModalAcciones({ trabajo, pagos, propinas, servicios, descuentos, onCobr
         <div className="flex justify-between font-bold text-slate-900 pt-1 border-t border-slate-200/70"><span>Total</span><span>{fmt(trabajo.total)}</span></div>
         <div className="flex justify-between text-slate-500"><span>Cobrado</span><span>{fmt(cobrado)}{susPagos.length ? ` · ${[...new Set(susPagos.map(p => nombreMedio(p.medio)))].join(', ')}` : ''}</span></div>
         {pendiente > 0 && <div className="flex justify-between text-amber-600 font-medium"><span>Pendiente</span><span>{fmt(pendiente)}</span></div>}
+        {sellos && <div className="flex justify-between text-sky-700"><span>Sellos del vehículo</span><span>{sellos.gratis ? 'Próximo exterior gratis' : `${sellos.saldo} de ${SELLOS_META}`}</span></div>}
         {susPropinas.length > 0 && <div className="flex justify-between text-slate-500"><span>Propina (equipo)</span><span>{fmt(susPropinas.reduce((a, p) => a + Number(p.monto), 0))} · {[...new Set(susPropinas.map(p => nombreMedio(p.medio)))].join(', ')}</span></div>}
       </div>
       <div className="space-y-0.5">
@@ -1003,8 +1009,15 @@ function ModalNuevoTrabajo({ servicios, descuentos, onGuardado, onCerrar }) {
     delete autollenado.current.telefono
     setForm(f => ({ ...f, cliente: c.nombre || f.cliente, telefono: c.telefono || f.telefono, ...(vehiculo ? { patente: vehiculo.patente } : {}) }))
   }
+  const fid = useFidelidad(form.patente, form.telefono, fechaTrabajo)
+  const [premio, setPremio] = useState(null)   // 'sellos' | 'cumple' | 'amigo'
+  const [referidor, setReferidor] = useState(null)
+  // Si cambia el cliente o el vehículo, el premio elegido ya no vale
+  useEffect(() => { setPremio(null); setReferidor(null) }, [form.patente])
+  useEffect(() => { setPremio(null) }, [form.telefono, fechaTrabajo, fid.cumple.dia, fid.cumple.mes])
+  const usarPremio = (clave) => { setPremio(clave); if (clave) setDescuentoId('') }
   const vigentes = descuentos.filter(d => descuentoVigente(d, fechaTrabajo))
-  const descuento = vigentes.find(d => String(d.id) === String(descuentoId)) || null
+  const descuento = premio ? PREMIOS[premio] : vigentes.find(d => String(d.id) === String(descuentoId)) || null
   const calc = calcularTrabajo(items, descuento)
   const rapidos = servicios.filter(s => s.orden <= 6 && !s.es_membresia)
   const filtrados = filtro.trim()
@@ -1092,6 +1105,7 @@ function ModalNuevoTrabajo({ servicios, descuentos, onGuardado, onCerrar }) {
       const quedan = info.membresia.cupoInterior - info.membresia.interioresUsados
       if (usosInterior > quedan) return setMsg({ ok: false, text: quedan <= 0 ? `Ya usó sus ${info.membresia.cupoInterior} lavados con interior de este mes. Quita el lavado de membresía o cóbralo como servicio normal.` : `Solo le ${quedan === 1 ? 'queda 1 lavado' : `quedan ${quedan} lavados`} con interior este mes.` })
     }
+    if (premio && calc.descuentoMonto === 0) return setMsg({ ok: false, text: `Para usar el premio agrega ${PREMIOS[premio].sirve}, o quita el premio.` })
     setSaving(true)
     const ya = new Date()
     const { data: creado, error } = await supabase.from('caja_trabajos').insert({
@@ -1114,8 +1128,23 @@ function ModalNuevoTrabajo({ servicios, descuentos, onGuardado, onCerrar }) {
       notas: form.notas.trim() || null,
       ...(esPasado && yaEntregado ? { estado: 'entregado', finalizado_at: ya.toISOString(), entregado_at: ya.toISOString() } : {}),
     }).select('*').single()
+    if (error) { setSaving(false); return setMsg({ ok: false, text: 'No se pudo crear el trabajo. Revisa la conexión e intenta de nuevo.' }) }
+    // Beneficios: si algo de esto falla, el trabajo ya quedó creado
+    try {
+      await guardarCumple(form.telefono, form.cliente.trim(), fid.cumple.dia, fid.cumple.mes)
+      if (premio === 'amigo') {
+        const [r] = await premiosAmigo(form.telefono, patente)
+        if (r) await supabase.from('caja_referidos').update({ canjeado_trabajo_id: creado.id }).eq('id', r.id)
+      }
+      const mismoTel = referidor && telefonoWhatsApp(referidor.telefono) && telefonoWhatsApp(referidor.telefono) === telefonoWhatsApp(form.telefono)
+      if (referidor && !mismoTel && referidor.patente !== patente && info && !info.encontrado) {
+        await supabase.from('caja_referidos').insert({
+          local_id: LOCAL_FONTOVA, referidor_nombre: referidor.nombre || null, referidor_telefono: telefonoWhatsApp(referidor.telefono),
+          referidor_patente: referidor.patente || null, amigo_patente: patente, trabajo_id: creado.id,
+        })
+      }
+    } catch { /* sin conexión */ }
     setSaving(false)
-    if (error) return setMsg({ ok: false, text: 'No se pudo crear el trabajo. Revisa la conexión e intenta de nuevo.' })
     if (esPasado) return onGuardado(`Trabajo de ${patente} guardado con fecha ${ddmm(fechaTrabajo)}.`, creado)
     onGuardado(`Trabajo de ${patente} creado. Cuando pague, tócalo y elige "Registrar cobro".`)
   }
@@ -1201,6 +1230,9 @@ function ModalNuevoTrabajo({ servicios, descuentos, onGuardado, onCerrar }) {
         </div>
       </div>
 
+      {info && !info.encontrado && <CampoReferido referidor={referidor} onElegir={setReferidor} Sugerencias={SugerenciasCliente} patenteNueva={form.patente} inputCls={inputCls} />}
+      {normalizePatente(form.patente).length >= 5 && <PanelFidelidad fid={fid} socio={info?.socio} premio={premio} onUsar={usarPremio} items={items} />}
+
       {/* Servicios */}
       <div className="space-y-2">
         <label className={labelCls}>Servicio/s * · un solo lavado por vehículo (si eliges otro, lo reemplaza)</label>
@@ -1247,8 +1279,9 @@ function ModalNuevoTrabajo({ servicios, descuentos, onGuardado, onCerrar }) {
       <div className="grid sm:grid-cols-2 gap-3 items-end">
         <div>
           <label className={labelCls}>Descuento</label>
-          <select value={descuentoId} onChange={e => setDescuentoId(e.target.value)} className={inputCls}>
+          <select value={premio ?? descuentoId} onChange={e => { setPremio(null); setDescuentoId(e.target.value) }} className={inputCls}>
             <option value="">Sin descuento</option>
+            {premio && <option value={premio}>{PREMIOS[premio].nombre}</option>}
             {vigentes.map(d => <option key={d.id} value={d.id}>{d.nombre} ({Number(d.porcentaje)}%)</option>)}
           </select>
         </div>
