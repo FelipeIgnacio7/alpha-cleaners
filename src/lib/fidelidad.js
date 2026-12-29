@@ -49,10 +49,32 @@ export async function sellosDe(patente) {
   return error ? null : contarSellos(data ?? [])
 }
 
-export function enSemanaDeCumple(dia, mes, fecha = hoyLocal()) {
+// Último día (AAAA-MM-DD) para usar el 50% si `fecha` cae en la semana del cumpleaños; si no, null
+export function cumpleHasta(dia, mes, fecha = hoyLocal()) {
   const [a, m, d] = fecha.split('-').map(Number)
   const ref = Date.UTC(a, m - 1, d)
-  return [a - 1, a, a + 1].some(anio => Math.abs(Date.UTC(anio, mes - 1, dia) - ref) <= DIAS_CUMPLE * 86400000)
+  const este = [a - 1, a, a + 1].map(anio => Date.UTC(anio, mes - 1, dia)).find(x => Math.abs(x - ref) <= DIAS_CUMPLE * 86400000)
+  return este === undefined ? null : new Date(este + DIAS_CUMPLE * 86400000).toISOString().slice(0, 10)
+}
+export const enSemanaDeCumple = (dia, mes, fecha) => cumpleHasta(dia, mes, fecha) !== null
+
+// Clientes en su semana de cumpleaños que todavía no usan el 50%
+export async function cumpleanosSemana() {
+  const { data } = await supabase.from('caja_cumpleanos').select('telefono, nombre, dia, mes, avisado_en').limit(5000)
+  const hace300 = hoyLocal(new Date(Date.now() - 300 * 86400000))
+  const lista = (data ?? []).map(c => ({ ...c, hasta: cumpleHasta(c.dia, c.mes), avisado: Boolean(c.avisado_en && c.avisado_en >= hace300) })).filter(c => c.hasta)
+  if (!lista.length) return []
+  const { data: usados } = await supabase.from('caja_trabajos').select('telefono')
+    .eq('descuento_nombre', PREMIOS.cumple.nombre).eq('anulado', false).gte('fecha', hace300).limit(1000)
+  const ya = new Set((usados ?? []).map(t => celular(t.telefono)))
+  return lista.filter(c => !ya.has(c.telefono)).sort((a, b) => a.hasta.localeCompare(b.hasta))
+}
+export const marcarAvisado = (telefono) => supabase.from('caja_cumpleanos').update({ avisado_en: hoyLocal() }).eq('telefono', telefono)
+
+// Link de la tarjeta de sellos del cliente (se crea la primera vez que se pide)
+export async function linkTarjeta(patente) {
+  const { data, error } = await supabase.rpc('tarjeta_token', { p_patente: patente || '' })
+  return error || !data ? null : `${window.location.origin}/tarjeta/${data}`
 }
 
 export async function cumpleDe(telefono) {
