@@ -1,10 +1,37 @@
 import { useEffect, useState } from 'react'
-import { Cake, Gift, Stamp, UserPlus, X } from 'lucide-react'
+import { Cake, Gift, MessageCircle, Stamp, UserPlus, X } from 'lucide-react'
 import { buscarPatente, normalizePatente } from '../lib/caja'
-import { PREMIOS, SELLOS_META, celular, sellosDe, cumpleDe, cumpleUsado, premiosAmigo, enSemanaDeCumple } from '../lib/fidelidad'
+import { PREMIOS, SELLOS_META, celular, sellosDe, cumpleDe, cumpleUsado, premiosAmigo, enSemanaDeCumple, cumpleanosSemana, marcarAvisado } from '../lib/fidelidad'
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre']
 const selectCls = 'bg-white/70 border border-slate-200/80 text-slate-900 rounded-xl px-2 py-2 text-base'
+
+// Cumpleaños de la semana, con el WhatsApp ya escrito
+export function CumpleanosSemana({ saludo, direccion }) {
+  const [lista, setLista] = useState([])
+  useEffect(() => { cumpleanosSemana().then(setLista).catch(() => {}) }, [])
+  if (!lista.length) return null
+  function avisar(c) {
+    const [, m, d] = c.hasta.split('-')
+    const texto = `Hola ${saludo(c.nombre) || ''}`.trim() + ` 👋🎂\n\nEn Alpha Cleaners queremos celebrar tu cumpleaños: tienes 50% de descuento en un Lavado full, hasta el ${d}-${m}. Solo muestra tu carnet al llegar.\n\n📍 ${direccion}, Huechuraba\n\n¡Te esperamos!`
+    window.open(`https://wa.me/${c.telefono}?text=${encodeURIComponent(texto)}`, '_blank', 'noopener')
+    setLista(l => l.map(x => x.telefono === c.telefono ? { ...x, avisado: true } : x))
+    marcarAvisado(c.telefono).then(() => {}, () => {})
+  }
+  return (
+    <div className="mb-5 rounded-2xl border border-rose-200 bg-rose-50/70 p-3 space-y-2">
+      <p className="text-sm font-semibold text-rose-800 flex items-center gap-2"><Cake size={16} /> Cumpleaños de la semana ({lista.length})</p>
+      {lista.map(c => (
+        <div key={c.telefono} className="flex items-center gap-2 rounded-xl bg-white/80 px-3 py-2">
+          <span className="flex-1 min-w-0 text-sm text-slate-800 truncate">{c.nombre || 'Sin nombre'} <span className="text-slate-500">· {c.dia} de {MESES[c.mes - 1]}</span></span>
+          <button type="button" onClick={() => avisar(c)} className={`shrink-0 inline-flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm font-semibold ${c.avisado ? 'text-slate-500' : 'bg-emerald-600 text-white'}`}>
+            <MessageCircle size={14} /> {c.avisado ? 'Enviado ✓' : 'Saludar'}
+          </button>
+        </div>
+      ))}
+    </div>
+  )
+}
 
 export function Puntos({ saldo }) {
   return (

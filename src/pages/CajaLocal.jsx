@@ -14,8 +14,8 @@ import {
 } from '../lib/caja'
 import VistaInventario from './Inventario'
 import { buscarClientes } from '../lib/clientes'
-import { useFidelidad, PanelFidelidad, CampoReferido } from './Fidelidad'
-import { PREMIOS, SELLOS_META, premioPorNombre, celular as telefonoWhatsApp, sellosDe, guardarCumple, premiosAmigo } from '../lib/fidelidad'
+import { useFidelidad, PanelFidelidad, CampoReferido, CumpleanosSemana } from './Fidelidad'
+import { PREMIOS, SELLOS_META, premioPorNombre, celular as telefonoWhatsApp, sellosDe, guardarCumple, premiosAmigo, linkTarjeta } from '../lib/fidelidad'
 
 // Caja del local (reemplazo de Aquapp en Fontova). Se entra con /local/<CAJA_TOKEN> y el PIN del local.
 // Imita la estructura de Aquapp (Trabajos / Caja, "Nuevo trabajo", "Registrar cobro", Finalizar, Entregar
@@ -276,8 +276,12 @@ const textoSellos = (s) => !s ? ''
   : s.gratis ? '\n\n🎁 Completaste tus sellos: tu próximo lavado exterior es gratis.'
   : s.saldo ? `\n\n⭐ Llevas ${s.saldo} de ${SELLOS_META} sellos. Con ${SELLOS_META}, el siguiente lavado exterior es gratis.` : ''
 
-const mensajeListo = (trabajo, sellos) =>
-  `Hola ${nombreParaSaludo(trabajo.cliente) || ''}`.trim() + ' 👋\n\nTu auto ya está listo en Alpha Cleaners 🚗✨ Puedes pasar a retirarlo.' + textoSellos(sellos) + '\n\n📍 ' + LOCAL_DIRECCION + ', Huechuraba\n\n¡Gracias por preferirnos!'
+const textoTarjeta = (link) => link ? `\n\nMira tus sellos y beneficios aquí: ${link}` : ''
+const mensajeTarjeta = (trabajo, link) =>
+  `Hola ${nombreParaSaludo(trabajo.cliente) || ''}`.trim() + ' 👋\n\nEsta es tu tarjeta de sellos de Alpha Cleaners: con ' + SELLOS_META + ' lavados, el siguiente lavado exterior es gratis 🚗✨\n\n' + link
+
+const mensajeListo = (trabajo, sellos, link) =>
+  `Hola ${nombreParaSaludo(trabajo.cliente) || ''}`.trim() + ' 👋\n\nTu auto ya está listo en Alpha Cleaners 🚗✨ Puedes pasar a retirarlo.' + textoSellos(sellos) + textoTarjeta(link) + '\n\n📍 ' + LOCAL_DIRECCION + ', Huechuraba\n\n¡Gracias por preferirnos!'
 
 // ---------- Acciones de un trabajo (como el menú de Aquapp) ----------
 function ModalAcciones({ trabajo, pagos, propinas, servicios, descuentos, onCobrar, onCambio, onLocal, onCerrar }) {
@@ -293,6 +297,8 @@ function ModalAcciones({ trabajo, pagos, propinas, servicios, descuentos, onCobr
   const vigentes = [...descuentos.filter(d => descuentoVigente(d) || String(d.id) === String(trabajo.descuento_id)), ...(premioPrevio ? [premioPrevio] : [])]
   const descuentoSel = vigentes.find(d => String(d.id ?? d.clave) === String(descuentoId)) || null
   const [sellos, setSellos] = useState(null)
+  const [tarjeta, setTarjeta] = useState(null)   // se pide al abrir, para que el botón de WhatsApp sea inmediato
+  useEffect(() => { linkTarjeta(trabajo.patente).then(setTarjeta).catch(() => setTarjeta(null)) }, [trabajo.patente])
   useEffect(() => { sellosDe(trabajo.patente).then(setSellos).catch(() => setSellos(null)) }, [trabajo.patente, trabajo.total, trabajo.descuento_nombre])
   const calcEd = calcularTrabajo(items, descuentoSel)
   const filtrados = filtro.trim()
@@ -349,7 +355,7 @@ function ModalAcciones({ trabajo, pagos, propinas, servicios, descuentos, onCobr
     onCambio()
   }
   function avisarListo() {
-    window.open(`https://wa.me/${telWa}?text=${encodeURIComponent(mensajeListo(trabajo, sellos))}`, '_blank', 'noopener')
+    window.open(`https://wa.me/${telWa}?text=${encodeURIComponent(mensajeListo(trabajo, sellos, tarjeta))}`, '_blank', 'noopener')
     const nuevos = [...new Set([...avisados, trabajo.id])].slice(-300)
     setAvisados(nuevos)
     try { localStorage.setItem(KEY_AVISADOS, JSON.stringify(nuevos)) } catch { /* sin almacenamiento */ }
@@ -439,6 +445,8 @@ function ModalAcciones({ trabajo, pagos, propinas, servicios, descuentos, onCobr
           onClick={() => actualizar({ estado: 'finalizado', finalizado_at: new Date().toISOString() }, { cerrar: false })} />
         <Opcion icon={MessageCircle} label="Avisar al cliente que está listo" deshabilitado={!telWa}
           nota={!telWa ? 'Falta cargar teléfono' : yaAvisado ? 'Aviso enviado ✓' : 'WhatsApp'} onClick={avisarListo} />
+        <Opcion icon={Gift} label="Enviar tarjeta de sellos" deshabilitado={!telWa || !tarjeta} nota={!telWa ? 'Falta cargar teléfono' : 'WhatsApp'}
+          onClick={() => window.open(`https://wa.me/${telWa}?text=${encodeURIComponent(mensajeTarjeta(trabajo, tarjeta))}`, '_blank', 'noopener')} />
         <Opcion icon={CarFront} label="Entregar vehículo" deshabilitado={trabajo.estado === 'entregado'} nota={trabajo.estado === 'entregado' ? 'Entregado' : ''}
           onClick={() => actualizar({ estado: 'entregado', entregado_at: new Date().toISOString(), finalizado_at: trabajo.finalizado_at || new Date().toISOString() })} />
         <div className="border-t border-slate-200/70 my-1" />
@@ -548,6 +556,7 @@ function VistaTrabajos({ trabajos, pagos, anteriores, pagosAnteriores, busqueda,
             <Lock size={14} className="text-sky-700" />
           </button>
         )}
+        <CumpleanosSemana saludo={nombreParaSaludo} direccion={LOCAL_DIRECCION} />
         {pendAnt.length > 0 && (
           <button onClick={() => setVerPend(true)}
             className="w-full mb-5 flex items-center gap-2 rounded-2xl border border-amber-300/70 bg-amber-50/70 hover:bg-amber-50 px-4 py-3 text-left transition">
