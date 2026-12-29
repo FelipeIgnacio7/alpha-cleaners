@@ -1,4 +1,4 @@
-// Tarjeta de sellos del cliente: /tarjeta/<token>. Página pública; solo muestra lo que devuelve tarjeta_ver
+// Tarjeta de sellos del cliente: /tarjeta/<token>, o /tarjeta (QR del local) para buscarla con patente y teléfono. Página pública; solo muestra lo que devuelve tarjeta_ver
 // (primer nombre, patente y beneficios). Ver supabase/sql/2026-12-29_tarjeta_cliente.sql.
 import { useCallback, useEffect, useState } from 'react'
 import { Cake, Check, Crown, Droplets, Gift, MapPin, UserPlus } from 'lucide-react'
@@ -64,10 +64,77 @@ function Cumple({ token, datos, onListo }) {
   )
 }
 
+// ---------- Entrada por el QR del local ----------
+const KEY = 'alpha:mi-tarjeta'
+const leerToken = () => { try { return localStorage.getItem(KEY) || '' } catch { return '' } }
+const guardarToken = (t) => { try { if (t) localStorage.setItem(KEY, t); else localStorage.removeItem(KEY) } catch { /* sin almacenamiento */ } }
+
+function Buscador({ onToken }) {
+  const [patente, setPatente] = useState('')
+  const [ultimos, setUltimos] = useState('')
+  const [buscando, setBuscando] = useState(false)
+  const [error, setError] = useState(null)
+  useEffect(() => { document.title = 'Alpha Cleaners' }, [])
+
+  async function buscar(e) {
+    e.preventDefault()
+    setBuscando(true); setError(null)
+    const { data, error: falla } = await supabase.rpc('tarjeta_buscar', { p_patente: patente, p_ultimos: ultimos })
+    setBuscando(false)
+    if (falla) return setError('No se pudo buscar. Revisa tu conexión e intenta de nuevo.')
+    if (data?.estado === 'ok' && data.token) return onToken(data.token)
+    setError(data?.estado === 'espera'
+      ? 'Van muchos intentos con esta patente. Espera 15 minutos o pregunta en el local.'
+      : 'No encontramos esa patente con ese teléfono. Revisa los datos o pide en el local que anoten tu teléfono.')
+  }
+  const campo = 'w-full rounded-xl border border-slate-300 bg-white px-4 py-3 text-lg text-slate-900 font-mono tracking-wider'
+  return (
+    <div className="min-h-screen bg-slate-50 text-slate-900">
+      <form onSubmit={buscar} className="max-w-md mx-auto p-4 space-y-4">
+        <div className="rounded-3xl bg-sky-700 text-white p-5 shadow-lg shadow-sky-900/20">
+          <p className="font-bold text-lg">Alpha Cleaners</p>
+          <p className="text-xl font-bold leading-snug mt-3">Mira cuántos sellos llevas</p>
+          <p className="text-sky-100 text-sm mt-1">Con {SELLOS_META} lavados, el siguiente lavado exterior es gratis.</p>
+        </div>
+        <div className={`${caja} space-y-4`}>
+          <div>
+            <label htmlFor="patente" className="block text-sm font-medium text-slate-700 mb-1">Patente de tu vehículo</label>
+            <input id="patente" value={patente} onChange={e => setPatente(e.target.value.toUpperCase())} placeholder="ABCD12" maxLength={10} autoComplete="off" autoCapitalize="characters" className={`${campo} uppercase`} />
+          </div>
+          <div>
+            <label htmlFor="ultimos" className="block text-sm font-medium text-slate-700 mb-1">Últimos 4 números de tu teléfono</label>
+            <input id="ultimos" value={ultimos} onChange={e => setUltimos(e.target.value.replace(/\D/g, '').slice(0, 4))} inputMode="numeric" placeholder="1234" autoComplete="off" className={campo} />
+          </div>
+          <button type="submit" disabled={buscando || patente.replace(/[^A-Z0-9]/g, '').length < 5 || ultimos.length !== 4} className="w-full rounded-xl bg-sky-600 text-white font-semibold py-3.5 disabled:opacity-40">
+            {buscando ? 'Buscando...' : 'Ver mis sellos'}
+          </button>
+          {error && <p role="alert" className="text-sm text-rose-600">{error}</p>}
+        </div>
+        <p className="text-xs text-slate-500 text-center px-4">Tu tarjeta aparece después de tu primer lavado, con el teléfono que dejaste en el local.</p>
+      </form>
+    </div>
+  )
+}
+
+// Con el QR, la primera vez se piden los datos; después el celular recuerda la tarjeta y entra directo
 export default function Tarjeta({ token }) {
+  const [actual, setActual] = useState(() => token || leerToken())
+  function elegir(t) {
+    guardarToken(t)
+    window.history.replaceState(null, '', t ? `/tarjeta/${t}` : '/tarjeta')
+    setActual(t)
+    window.scrollTo(0, 0)
+  }
+  return actual
+    ? <VerTarjeta key={actual} token={actual} onOtra={() => elegir('')} />
+    : <Buscador onToken={elegir} />
+}
+
+function VerTarjeta({ token, onOtra }) {
   const [datos, setDatos] = useState(undefined)   // undefined = cargando, null = no existe, 'error' = sin conexión
   const cargar = useCallback(async () => {
     const { data, error } = await supabase.rpc('tarjeta_ver', { p_token: token || '' })
+    if (data) guardarToken(token)   // así el QR del local la abre directo la próxima vez
     setDatos(prev => (error ? (prev && prev !== 'error' ? prev : 'error') : data ?? null))
   }, [token])
   useEffect(() => {
@@ -82,7 +149,8 @@ export default function Tarjeta({ token }) {
   if (datos === undefined || datos === null || datos === 'error') {
     return (
       <div className="min-h-screen bg-slate-50 flex flex-col items-center justify-center gap-3 p-6 text-center text-slate-600">
-        <p>{datos === undefined ? 'Cargando tu tarjeta...' : datos === null ? 'Esta tarjeta no existe. Pide tu link en el local.' : 'No se pudo cargar. Revisa tu conexión.'}</p>
+        <p>{datos === undefined ? 'Cargando tu tarjeta...' : datos === null ? 'No encontramos esta tarjeta.' : 'No se pudo cargar. Revisa tu conexión.'}</p>
+        {datos === null && <button type="button" onClick={onOtra} className="rounded-xl bg-sky-600 text-white font-semibold px-5 py-2.5">Buscar con mi patente</button>}
         {datos === 'error' && <button type="button" onClick={cargar} className="rounded-xl bg-sky-600 text-white font-semibold px-5 py-2.5">Reintentar</button>}
       </div>
     )
@@ -126,6 +194,7 @@ export default function Tarjeta({ token }) {
         <a href="https://www.google.com/maps/search/?api=1&query=Av.+Pedro+Fontova+7420+Huechuraba" target="_blank" rel="noreferrer" className={`${caja} flex items-center gap-2 text-sm font-medium text-sky-700`}>
           <MapPin size={18} /> Av. Pedro Fontova 7420, Huechuraba
         </a>
+        <button type="button" onClick={onOtra} className="w-full rounded-xl border border-slate-300 bg-white py-3 text-sm font-medium text-slate-700">Ver otro vehículo</button>
         <p className="text-xs text-slate-500 text-center px-4 pb-4">Para tenerla a mano: en el menú del navegador, elige "Agregar a pantalla de inicio". Los sellos son por vehículo y los descuentos no se suman entre sí.</p>
       </div>
     </div>
